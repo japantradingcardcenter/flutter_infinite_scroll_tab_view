@@ -134,4 +134,69 @@ void main() {
       });
     },
   );
+
+  testWidgets(
+    'Selected tab stays centered after the width changes.',
+    (tester) async {
+      final strings = ['A', 'BB', 'CCC', 'DDDD', 'EEEEE'];
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      Future<void> pumpWithWidth(double width) async {
+        tester.view.physicalSize = Size(width, 800);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: InfiniteScrollTabView(
+              contentLength: strings.length,
+              initialIndex: 2,
+              tabBuilder: (index, _) => Text(
+                strings[index],
+                style: const TextStyle(fontSize: 16),
+              ),
+              pageBuilder: (_, index, __) => Text('page$index'),
+            ),
+          ),
+        );
+        await tester.pump();
+      }
+
+      bool isCentered(Finder finder, double width) =>
+          finder.evaluate().any((element) {
+            final box = element.renderObject;
+            if (box is! RenderBox || !box.attached) return false;
+            final center = box.localToGlobal(box.size.center(Offset.zero));
+            return (center.dx - width / 2).abs() < 0.5;
+          });
+
+      await pumpWithWidth(390);
+      expect(isCentered(find.text('CCC'), 390), isTrue);
+      expect(isCentered(find.text('page2'), 390), isTrue);
+
+      await pumpWithWidth(669);
+      expect(isCentered(find.text('CCC'), 669), isTrue);
+      expect(isCentered(find.text('page2'), 669), isTrue);
+    },
+  );
+
+  testWidgets('Swiping back from the first page shows the last page.',
+      (tester) async {
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = const Size(390, 800);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: InfiniteScrollTabView(
+          contentLength: 3,
+          tabBuilder: (index, _) => Text('tab$index'),
+          pageBuilder: (_, index, __) => Text('page$index'),
+        ),
+      ),
+    );
+
+    await tester.drag(find.text('page0'), const Offset(300, 0));
+    await tester.pumpAndSettle();
+
+    final page = tester.getTopLeft(find.text('page2'));
+    expect(page.dx, 0);
+  });
 }

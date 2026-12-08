@@ -239,6 +239,41 @@ class InnerInfiniteScrollTabViewState extends State<InnerInfiniteScrollTabView> 
     }
   }
 
+  @override
+  void didUpdateWidget(covariant InnerInfiniteScrollTabView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.size.width == widget.size.width) return;
+    calculateTabBehaviorElements(_previousTextScaler);
+    final previousWidth = oldWidget.size.width;
+    // スクロール位置は幅が変わってもピクセル値のまま残るため、新しい幅で選択中の位置へ合わせ直す。
+    // 新しい幅でレイアウトされた後でないとビューポートの中央がずれるため、フレーム後に行う。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _realignToSelectedIndex(previousWidth);
+    });
+  }
+
+  void _realignToSelectedIndex(double previousWidth) {
+    if (widget.contentLength == 0) return;
+    final index = _selectedIndex.value;
+
+    _isContentChangingByTab.value = true;
+    if (_pageController.hasClients && previousWidth > 0) {
+      final rawPage = (_pageController.offset / previousWidth).round();
+      _pageController.jumpTo(rawPage * widget.size.width);
+    }
+    _isContentChangingByTab.value = false;
+
+    _isTabForceScrolling = true;
+    if (_tabController.hasClients) {
+      _tabController.jumpTo(_tabOffsets[index].transform(0));
+    }
+    _isTabForceScrolling = false;
+
+    _indicatorSize.value = _tabTextSizes[index];
+    _isTabPositionAligned.value = true;
+  }
+
   void _onTapTab(int modIndex, int rawIndex) async {
     _isContentChangingByTab.value = true;
 
@@ -315,6 +350,7 @@ class InnerInfiniteScrollTabViewState extends State<InnerInfiniteScrollTabView> 
             contentCount: widget.contentLength,
             controller: _pageController,
             physics: const PageScrollPhysics(),
+            itemExtent: widget.size.width,
             itemBuilder: (context, modIndex, rawIndex) => SizedBox(
               width: widget.size.width,
               child: ValueListenableBuilder<int>(
