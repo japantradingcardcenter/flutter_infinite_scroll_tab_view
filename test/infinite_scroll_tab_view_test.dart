@@ -163,7 +163,9 @@ void main() {
       bool isCentered(Finder finder, double width) =>
           finder.evaluate().any((element) {
             final box = element.renderObject;
-            if (box is! RenderBox || !box.attached) return false;
+            if (box is! RenderBox || !box.attached) {
+              return false;
+            }
             final center = box.localToGlobal(box.size.center(Offset.zero));
             return (center.dx - width / 2).abs() < 0.5;
           });

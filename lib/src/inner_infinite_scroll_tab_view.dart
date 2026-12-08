@@ -242,19 +242,25 @@ class InnerInfiniteScrollTabViewState extends State<InnerInfiniteScrollTabView> 
   @override
   void didUpdateWidget(covariant InnerInfiniteScrollTabView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.size.width == widget.size.width) return;
+    if (oldWidget.size.width == widget.size.width) {
+      return;
+    }
     calculateTabBehaviorElements(_previousTextScaler);
     final previousWidth = oldWidget.size.width;
     // スクロール位置は幅が変わってもピクセル値のまま残るため、新しい幅で選択中の位置へ合わせ直す。
     // 新しい幅でレイアウトされた後でないとビューポートの中央がずれるため、フレーム後に行う。
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
       _realignToSelectedIndex(previousWidth);
     });
   }
 
   void _realignToSelectedIndex(double previousWidth) {
-    if (widget.contentLength == 0) return;
+    if (widget.contentLength == 0) {
+      return;
+    }
     final index = _selectedIndex.value;
 
     _isContentChangingByTab.value = true;
