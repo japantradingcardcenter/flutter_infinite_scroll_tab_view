@@ -27,7 +27,15 @@ class CycledListView extends StatefulWidget {
     this.keyboardDismissBehavior = ScrollViewKeyboardDismissBehavior.manual,
     this.restorationId,
     this.clipBehavior = Clip.hardEdge,
+    this.itemExtent,
   }) : super(key: key);
+
+  /// See: [ListView.itemExtent]
+  ///
+  /// When the viewport size changes, a [SliverList] keeps the layout offsets of
+  /// children laid out with the old size. A fixed extent places every child at
+  /// `index * itemExtent`, so pages stay aligned to the scroll offset.
+  final double? itemExtent;
 
   /// See: [ScrollView.scrollDirection]
   final Axis scrollDirection;
@@ -145,6 +153,20 @@ class _CycledListViewState extends State<CycledListView> {
   }
 
   List<Widget> _buildSlivers(BuildContext context) {
+    final itemExtent = widget.itemExtent;
+    if (itemExtent != null) {
+      return <Widget>[
+        SliverFixedExtentList(
+          itemExtent: itemExtent,
+          delegate: _fixedExtentNegativeChildrenDelegate,
+        ),
+        SliverFixedExtentList(
+          itemExtent: itemExtent,
+          delegate: positiveChildrenDelegate,
+          key: positiveListKey,
+        ),
+      ];
+    }
     return <Widget>[
       SliverList(
         delegate: negativeChildrenDelegate,
@@ -154,6 +176,21 @@ class _CycledListViewState extends State<CycledListView> {
         key: positiveListKey,
       ),
     ];
+  }
+
+  // A zero-size placeholder at index 0 would still occupy `itemExtent` in a
+  // fixed extent list, so the negative side starts directly from raw index -1.
+  SliverChildDelegate get _fixedExtentNegativeChildrenDelegate {
+    return SliverChildBuilderDelegate(
+      (context, index) {
+        final rawIndex = -(index + 1);
+        return widget.itemBuilder(
+            context, rawIndex % widget.contentCount, rawIndex);
+      },
+      childCount: widget.itemCount,
+      addAutomaticKeepAlives: widget.addAutomaticKeepAlives,
+      addRepaintBoundaries: widget.addRepaintBoundaries,
+    );
   }
 
   SliverChildDelegate get positiveChildrenDelegate {
