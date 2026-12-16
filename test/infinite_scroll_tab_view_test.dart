@@ -180,6 +180,108 @@ void main() {
     },
   );
 
+  group('When the width changes', () {
+    const tabs = ['A', 'BB', 'CCC', 'DDDD', 'EEEEE'];
+    late Set<int> builtPages;
+
+    setUp(() => builtPages = {});
+
+    Future<void> pumpWithWidth(WidgetTester tester, double width, {int initialIndex = 0}) {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 800);
+      addTearDown(tester.view.reset);
+      return tester.pumpWidget(
+        MaterialApp(
+          home: InfiniteScrollTabView(
+            contentLength: tabs.length,
+            initialIndex: initialIndex,
+            tabBuilder: (index, _) => Text(tabs[index], style: const TextStyle(fontSize: 16)),
+            pageBuilder: (_, index, __) {
+              builtPages.add(index);
+              return SizedBox.expand(child: Text('page$index'));
+            },
+          ),
+        ),
+      );
+    }
+
+    void expectSelected(WidgetTester tester, int index, double width) {
+      final tabCenters = [
+        for (final element in find.text(tabs[index]).evaluate())
+          tester.getCenter(find.byElementPredicate((e) => e == element)).dx,
+      ];
+      expect(tabCenters, contains(closeTo(width / 2, 0.5)));
+      expect(tester.getTopLeft(find.text('page$index').hitTestable()).dx, closeTo(0, 0.5));
+    }
+
+    testWidgets('the selected tab and page are aligned from the first frame without building other pages.', (
+      tester,
+    ) async {
+      await pumpWithWidth(tester, 390, initialIndex: 3);
+      builtPages.clear();
+
+      for (final width in [867.0, 382.0, 669.0]) {
+        await pumpWithWidth(tester, width);
+        expectSelected(tester, 3, width);
+      }
+
+      expect(builtPages.difference({2, 3, 4}), isEmpty);
+    });
+
+    testWidgets('right after a tap, the tapped tab and its page are shown.', (tester) async {
+      await pumpWithWidth(tester, 390, initialIndex: 1);
+      await tester.tap(find.text('CCC').hitTestable().first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      await pumpWithWidth(tester, 669);
+      expectSelected(tester, 2, 669);
+      await pumpWithWidth(tester, 867);
+      await tester.pumpAndSettle();
+
+      expectSelected(tester, 2, 867);
+    });
+
+    testWidgets('operations right after the change are not reverted.', (tester) async {
+      await pumpWithWidth(tester, 390, initialIndex: 1);
+
+      await pumpWithWidth(tester, 669);
+      await tester.tap(find.text('CCC').hitTestable().first);
+      await tester.pumpAndSettle();
+      expectSelected(tester, 2, 669);
+
+      await pumpWithWidth(tester, 390);
+      await tester.drag(find.text('page2').hitTestable(), const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      expectSelected(tester, 3, 390);
+    });
+
+    testWidgets('a change during a swipe settles on the page selected at that time.', (tester) async {
+      await pumpWithWidth(tester, 390, initialIndex: 1);
+      final gesture = await tester.startGesture(const Offset(350, 400));
+      await gesture.moveBy(const Offset(-30, 0));
+      await gesture.moveBy(const Offset(-250, 0));
+      await tester.pump();
+
+      await pumpWithWidth(tester, 669);
+      expectSelected(tester, 2, 669);
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expectSelected(tester, 2, 669);
+    });
+
+    testWidgets('a page reached by swiping backwards stays selected.', (tester) async {
+      await pumpWithWidth(tester, 390);
+      await tester.drag(find.text('page0'), const Offset(300, 0));
+      await tester.pumpAndSettle();
+
+      await pumpWithWidth(tester, 669);
+
+      expectSelected(tester, 4, 669);
+    });
+  });
+
   testWidgets('Swiping back from the first page shows the last page.',
       (tester) async {
     tester.view.devicePixelRatio = 1.0;
