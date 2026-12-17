@@ -246,27 +246,35 @@ class InnerInfiniteScrollTabViewState extends State<InnerInfiniteScrollTabView> 
       return;
     }
     calculateTabBehaviorElements(_previousTextScaler);
-    final previousWidth = oldWidget.size.width;
-    // スクロール位置は幅が変わってもピクセル値のまま残るため、新しい幅で選択中の位置へ合わせ直す。
-    // 新しい幅でレイアウトされた後でないとビューポートの中央がずれるため、フレーム後に行う。
+    if (_selectedIndex.value >= widget.contentLength) {
+      return;
+    }
+    // スクロール位置は幅が変わってもピクセル値のまま残る。古い位置でレイアウトすると別のページが組み立てられるため、
+    // レイアウトの前に新しい幅での位置へ直しておく。
+    if (_pageController.hasClients) {
+      _pageController.position.correctPixels(_selectedPageOffset(currentWidth: oldWidget.size.width));
+    }
+    if (_tabController.hasClients) {
+      _tabController.position.correctPixels(_tabOffsets[_selectedIndex.value].transform(0));
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
         return;
       }
-      _realignToSelectedIndex(previousWidth);
+      _settleOnSelectedIndex();
     });
   }
 
-  void _realignToSelectedIndex(double previousWidth) {
-    if (widget.contentLength == 0) {
+  /// 途中だったスクロールを止め、選択中のタブとページに揃える。
+  void _settleOnSelectedIndex() {
+    final index = _selectedIndex.value;
+    if (index >= widget.contentLength) {
       return;
     }
-    final index = _selectedIndex.value;
 
     _isContentChangingByTab.value = true;
-    if (_pageController.hasClients && previousWidth > 0) {
-      final rawPage = (_pageController.offset / previousWidth).round();
-      _pageController.jumpTo(rawPage * widget.size.width);
+    if (_pageController.hasClients) {
+      _pageController.jumpTo(_selectedPageOffset(currentWidth: widget.size.width));
     }
     _isContentChangingByTab.value = false;
 
@@ -278,6 +286,16 @@ class InnerInfiniteScrollTabViewState extends State<InnerInfiniteScrollTabView> 
 
     _indicatorSize.value = _tabTextSizes[index];
     _isTabPositionAligned.value = true;
+  }
+
+  /// [currentWidth] の幅で置かれている今の位置から最も近い周回にある、選択中のページの位置。
+  double _selectedPageOffset({required double currentWidth}) {
+    final index = _selectedIndex.value;
+    if (currentWidth <= 0) {
+      return index * widget.size.width;
+    }
+    final cycle = ((_pageController.offset / currentWidth - index) / widget.contentLength).round();
+    return (cycle * widget.contentLength + index) * widget.size.width;
   }
 
   void _onTapTab(int modIndex, int rawIndex) async {
